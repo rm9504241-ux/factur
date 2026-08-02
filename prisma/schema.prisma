@@ -1,0 +1,63 @@
+// Schéma de la base de données — Système de facturation DZ
+// Utilise PostgreSQL en production (Railway). Peut tourner en SQLite en local.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// نظام الخضوع الضريبي للزبون
+enum TaxRegime {
+  IFU // الضريبة الجزافية الوحيدة
+  REEL // النظام الحقيقي (IBS / IRG)
+}
+
+model Client {
+  id        String    @id @default(cuid())
+  name      String // الاسم التجاري
+  nif       String? // الرقم الجبائي
+  rc        String? // السجل التجاري
+  address   String?
+  regime    TaxRegime @default(REEL)
+  createdAt DateTime  @default(now())
+  invoices  Invoice[]
+}
+
+model Invoice {
+  id          String        @id @default(cuid())
+  number      String // رقم الفاتورة
+  date        DateTime      @default(now())
+  clientId    String
+  client      Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  tvaRate     Float // نسبة TVA المطبقة وقت الإصدار (0, 0.09, 0.19)
+  applyTap    Boolean       @default(false)
+  tapRate     Float         @default(2)
+  sellerName  String?
+  sellerNif   String?
+  sellerRc    String?
+  sellerArt   String?
+  sellerAddr  String?
+  items       InvoiceItem[]
+  createdAt   DateTime      @default(now())
+}
+
+model InvoiceItem {
+  id        String  @id @default(cuid())
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  desc      String
+  qty       Float
+  price     Float
+}
+
+// إعدادات ضريبية عامة، قابلة للتعديل من لوحة التحكم بدل كتابتها في الكود
+model TaxSettings {
+  id         Int    @id @default(1)
+  tvaDefault Float  @default(0.19)
+  tapRate    Float  @default(2)
+  ifuRate    Float  @default(5) // نسبة تقريبية، تُعدّل حسب النشاط
+}
